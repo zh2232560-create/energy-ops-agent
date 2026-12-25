@@ -1,7 +1,7 @@
 {
   "name": "energy-ops-agent",
-  "version": "1.0.0",
-  "description": "光伏与储能电站受控运维 Agent 演示系统",
+  "version": "1.1.0",
+  "description": "光伏与储能电站受控运维 Agent 交付版，支持四类上游 API、本地 SOP 知识库与人工审批闭环",
   "main": "server/index.js",
   "scripts": {
     "dev": "node --watch server/index.js",
@@ -12,6 +12,7 @@
     "smoke": "node scripts/smoke.js",
     "llm-smoke": "node scripts/llm-smoke.js",
     "backup": "node scripts/backup-sqlite.js",
+    "set-local-credential": "node scripts/set-local-credential.js",
     "import-knowledge": "node scripts/import-knowledge.js",
     "healthcheck": "node scripts/healthcheck.js"
   },

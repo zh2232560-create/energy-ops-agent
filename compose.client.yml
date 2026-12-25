@@ -1,0 +1,43 @@
+name: energy-ops-agent-client
+
+# Production integration profile for the four customer-provided APIs.
+# Supply all values through the deployment environment or an untracked .env file.
+services:
+  energy-ops-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: energy-ops-agent:client
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 4326
+      APP_VERSION: 1.1.0
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      ENERGY_DB_PATH: /app/data/energy-ops.sqlite
+      BACKUP_DIR: /app/data/backups
+      UPSTREAM_DATA_MODE: client
+      AUTH_MODE: ${AUTH_MODE:-local}
+      AUTH_ALLOW_DEMO_HEADER: "false"
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      LOCAL_AUTH_USER_ID: ${LOCAL_AUTH_USER_ID:-u_manager}
+      LOCAL_AUTH_USERNAME: ${LOCAL_AUTH_USERNAME:-}
+      LOCAL_AUTH_PASSWORD: ${LOCAL_AUTH_PASSWORD:-}
+      ASSET_API_BASE_URL: ${ASSET_API_BASE_URL:?ASSET_API_BASE_URL is required}
+      ASSET_API_TOKEN: ${ASSET_API_TOKEN:?ASSET_API_TOKEN is required}
+      SCADA_API_BASE_URL: ${SCADA_API_BASE_URL:?SCADA_API_BASE_URL is required}
+      SCADA_API_TOKEN: ${SCADA_API_TOKEN:?SCADA_API_TOKEN is required}
+      ALGORITHM_API_BASE_URL: ${ALGORITHM_API_BASE_URL:?ALGORITHM_API_BASE_URL is required}
+      ALGORITHM_API_TOKEN: ${ALGORITHM_API_TOKEN:?ALGORITHM_API_TOKEN is required}
+      WORKORDER_API_BASE_URL: ${WORKORDER_API_BASE_URL:?WORKORDER_API_BASE_URL is required}
+      WORKORDER_API_TOKEN: ${WORKORDER_API_TOKEN:?WORKORDER_API_TOKEN is required}
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-4326}:4326"
+    volumes:
+      - energy_ops_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  energy_ops_data:

@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 
 const FIXTURE_URL = new URL("./fixtures/mock-upstream.json", import.meta.url);
 
@@ -41,6 +42,58 @@ export function createMockState(fixture = loadMockFixture(), { now = Date.now() 
 
   shiftFixtureTimes(state, now);
   return state;
+}
+
+export function serializeMockState(state) {
+  return {
+    version: 1,
+    saved_at: new Date().toISOString(),
+    workOrders: state.workOrders,
+    telemetry_latest: state.telemetry_latest,
+    telemetry_history: state.telemetry_history,
+    nextHistoryId: state.nextHistoryId,
+    idempotency: [...state.idempotency.entries()],
+  };
+}
+
+export function restoreMockState(state, persisted) {
+  if (
+    !persisted ||
+    persisted.version !== 1 ||
+    !Array.isArray(persisted.workOrders) ||
+    !Array.isArray(persisted.telemetry_latest) ||
+    !Array.isArray(persisted.telemetry_history) ||
+    !Array.isArray(persisted.idempotency)
+  ) {
+    throw new Error("状态文件结构不符合预期。");
+  }
+  state.workOrders = persisted.workOrders;
+  state.telemetry_latest = persisted.telemetry_latest;
+  state.telemetry_history = persisted.telemetry_history;
+  state.nextHistoryId =
+    Number(persisted.nextHistoryId) ||
+    Math.max(0, ...state.telemetry_history.map((row) => Number(row.id) || 0)) + 1;
+  state.idempotency = new Map(persisted.idempotency);
+  return state;
+}
+
+export function readMockStateFile(statePath) {
+  if (!statePath || !fs.existsSync(statePath)) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  } catch (error) {
+    throw new Error(`mock 上游状态文件损坏或不是有效 JSON：${statePath}（${error.message}）`);
+  }
+  return parsed;
+}
+
+export function writeMockStateFile(statePath, state) {
+  if (!statePath) return;
+  fs.mkdirSync(path.dirname(path.resolve(statePath)), { recursive: true });
+  const tempPath = `${statePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tempPath, JSON.stringify(serializeMockState(state)), "utf8");
+  fs.renameSync(tempPath, statePath);
 }
 
 function shiftFixtureTimes(state, now) {

@@ -443,7 +443,7 @@ If-Match: "<目标 row_version>"
 启动 mock 上游和主服务：
 
 ```powershell
-cd E:\codex\DanZi\energy-ops-agent
+cd energy-ops-agent
 npm run mock-upstream
 # 另一个终端
 npm start

@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createApp } from "./app.js";
 import { createOpsAgent } from "./agent.js";
+import { setLocalCredential } from "./auth.js";
 import {
   getUpstreamRequirements,
   loadConfig,
@@ -36,34 +37,79 @@ export function createServer({
   const resolvedDbPath =
     dbPath ?? runtimeConfig.dbPath ?? path.resolve(__dirname, "..", "data", "energy-ops.sqlite");
   const db = openDatabase(resolvedDbPath);
-  const upstreamClient =
-    upstream ??
-    createUpstreamClient({
-      baseUrls: defaultUpstreamConfig(env).baseUrls,
-      tokens: defaultUpstreamConfig(env).tokens,
-      timeoutMs: Math.max(100, Number(env.UPSTREAM_TIMEOUT_MS) || 2500),
+  try {
+    if (runtimeConfig.production && runtimeConfig.auth?.mode === "local") {
+      const credentialCount = db
+        .prepare("SELECT COUNT(*) AS count FROM local_credentials")
+        .get().count;
+      if (credentialCount === 0) {
+        const error = new Error(
+          "生产环境 AUTH_MODE=local 但尚未创建本地登录凭据；请先设置 LOCAL_AUTH_USERNAME、LOCAL_AUTH_PASSWORD、LOCAL_AUTH_USER_ID 后运行 npm run set-local-credential。",
+        );
+        error.code = "LOCAL_AUTH_NOT_PROVISIONED";
+        throw error;
+      }
+    }
+    const upstreamDefaults = defaultUpstreamConfig(env);
+    const upstreamClient =
+      upstream ??
+      createUpstreamClient({
+        baseUrls: upstreamDefaults.baseUrls,
+        tokens: upstreamDefaults.tokens,
+        timeoutMs: upstreamDefaults.timeoutMs,
+        resilience: runtimeConfig.upstreamResilience,
+      });
+    const dataMode = runtimeConfig.upstreamDataMode === "client" ? "client" : "mock";
+    const registry = createToolRegistry(db, { upstream: upstreamClient, dataMode });
+    const llmClient = llm ?? createLlmClient(runtimeConfig.llm, { fetchImpl });
+    const agent = createOpsAgent(db, registry, { llm: llmClient, dataMode });
+    const app = createApp({
+      db,
+      registry,
+      agent,
+      staticDir,
+      config: runtimeConfig,
+      upstreamRequirements: getUpstreamRequirements(env),
     });
-  const registry = createToolRegistry(db, { upstream: upstreamClient });
-  const llmClient = llm ?? createLlmClient(runtimeConfig.llm, { fetchImpl });
-  const agent = createOpsAgent(db, registry, { llm: llmClient });
-  const app = createApp({
-    db,
-    registry,
-    agent,
-    staticDir,
-    config: runtimeConfig,
-    upstreamRequirements: getUpstreamRequirements(env),
-  });
-  return {
-    app,
-    db,
-    registry,
-    agent,
-    llm: llmClient,
-    upstream: upstreamClient,
-    config: publicConfig(runtimeConfig),
-    close: () => db.close(),
-  };
+    return {
+      app,
+      db,
+      registry,
+      agent,
+      llm: llmClient,
+      upstream: upstreamClient,
+      config: publicConfig(runtimeConfig),
+      close: () => db.close(),
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+async function bootstrapLocalCredential(config, env) {
+  if (!(config.production && config.auth?.mode === "local")) return;
+  const username = String(env.LOCAL_AUTH_USERNAME || "").trim();
+  const password = String(env.LOCAL_AUTH_PASSWORD || "");
+  if (!username && !password) return;
+  const userId = String(env.LOCAL_AUTH_USER_ID || "u_manager").trim();
+  const dbPath =
+    config.dbPath || path.resolve(__dirname, "..", "data", "energy-ops.sqlite");
+  const db = openDatabase(dbPath);
+  try {
+    const credentialCount = db
+      .prepare("SELECT COUNT(*) AS count FROM local_credentials")
+      .get().count;
+    if (credentialCount === 0) {
+      const created = await setLocalCredential(db, { userId, username, password });
+      console.log(JSON.stringify({ event: "auth.bootstrap", ...created }));
+      console.warn(
+        "本地初始账号已创建。请从部署环境中移除 LOCAL_AUTH_PASSWORD，后续使用 set-local-credential 轮换密码。",
+      );
+    }
+  } finally {
+    db.close();
+  }
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
@@ -78,7 +124,19 @@ if (isMain) {
     process.exit(1);
   }
 
-  const instance = createServer({ config, env });
+  try {
+    await bootstrapLocalCredential(config, env);
+  } catch (error) {
+    console.error(`Local auth bootstrap failed: ${error.message}`);
+    process.exit(1);
+  }
+  let instance;
+  try {
+    instance = createServer({ config, env });
+  } catch (error) {
+    console.error(`Server initialization failed: ${error.message}`);
+    process.exit(1);
+  }
   const server = instance.app.listen(config.port, config.host, () => {
     console.log(`Energy Ops Agent v${config.version} listening on http://${config.host}:${config.port}`);
     console.log(
@@ -88,6 +146,8 @@ if (isMain) {
         llm_enabled: config.llm.enabled,
         llm_model: config.llm.enabled ? config.llm.model : null,
         node_env: config.nodeEnv,
+        auth_mode: config.auth.mode,
+        upstream_data_mode: config.upstreamDataMode,
         rate_limit_enabled: config.rateLimit.enabled,
       }),
     );

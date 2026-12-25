@@ -22,6 +22,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LockKeyhole,
+  LogOut,
   Menu,
   MessageSquareText,
   PanelLeftClose,
@@ -43,7 +44,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
-import { apiGet, apiPost } from "./api.js";
+import { apiGet, apiLogin, apiLogout, apiPost, configureAuth } from "./api.js";
 
 const modeLabel = (mode) =>
   ({
@@ -63,7 +64,7 @@ const NAV = [
 ];
 
 const PROMPTS = [
-  "分析宣城光伏 INV-A01 功率偏低的原因，给出证据、概率和演示 SOP，并提交现场检查工单提案。",
+  "分析宣城光伏 INV-A01 功率偏低的原因，给出证据、概率和适用 SOP，并提交现场检查工单提案。",
   "分析滁州储能 BAT-CL-02 温差和 SoC 偏差，给出候选原因并提交联合检查工单提案。",
   "申请将宣城光伏 INV-A01 出力限制到额定功率的 70%，持续 30 分钟，并说明风险和证据。",
   "查看宣城光伏未来 4 小时功率预测和当前实时出力。",
@@ -331,8 +332,79 @@ function MarkdownBlock({ text }) {
   return <div className="markdown">{nodes}</div>;
 }
 
+function LoginPage({ onLogin, busy, error, version }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+
+  const submit = (event) => {
+    event.preventDefault();
+    if (!username.trim() || !password || busy) return;
+    onLogin(username.trim(), password);
+  };
+
+  return (
+    <main className="login-shell">
+      <section className="login-brand" aria-label="产品说明">
+        <div className="login-brand-mark"><Zap size={28} strokeWidth={2.4} /></div>
+        <span className="eyebrow">ENERGY OPS AGENT</span>
+        <h1>衡枢新能源运维工作台</h1>
+        <p>将资产、实时量测、算法诊断、规程知识和工单流程组织为可授权、可追溯的工具调用。</p>
+        <div className="login-boundaries">
+          <div><ShieldCheck size={18} /><span><strong>权限先行</strong><small>身份、站点范围和工具权限均由服务端校验。</small></span></div>
+          <div><GitBranch size={18} /><span><strong>全程留痕</strong><small>查询、提案、审批与执行结果写入审计链。</small></span></div>
+          <div><LockKeyhole size={18} /><span><strong>不操作真实设备</strong><small>控制类提案仅进入隔离模拟网关，由人工确认。</small></span></div>
+        </div>
+      </section>
+      <section className="login-panel">
+        <div className="login-card">
+          <span className="eyebrow">本地账号登录</span>
+          <h2>进入运维工作台</h2>
+          <p>使用部署管理员分配的账号。登录会话保存在安全的 HttpOnly Cookie 中。</p>
+          <form onSubmit={submit}>
+            <label>
+              <span>用户名</span>
+              <input
+                autoFocus
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="请输入用户名"
+              />
+            </label>
+            <label>
+              <span>密码</span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="请输入密码"
+              />
+            </label>
+            {error && <div className="login-error" role="alert"><AlertTriangle size={15} /><span>{error}</span></div>}
+            <button className="btn btn-primary login-submit" type="submit" disabled={busy || !username.trim() || !password}>
+              {busy ? <><span className="spinner light" />正在验证</> : <>登录<ArrowRight size={16} /></>}
+            </button>
+          </form>
+          <div className="login-foot">
+            <span>受控运维 Agent · v{version || "1.1"}</span>
+            <span>无真实设备控制能力</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 export default function App() {
   const [userId, setUserId] = useState(() => localStorage.getItem("energy-ops-user") || "u_operator");
+  const [health, setHealth] = useState(null);
+  const [authMode, setAuthMode] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loginRequired, setLoginRequired] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState(null);
+  const [sessionNonce, setSessionNonce] = useState(0);
   const [session, setSession] = useState(null);
   const [sessionError, setSessionError] = useState(null);
   const [page, setPage] = useState("overview");
@@ -360,10 +432,37 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    apiGet("/api/health", null)
+      .then((payload) => {
+        if (cancelled) return;
+        const mode = payload.auth_mode || "demo";
+        configureAuth({ mode, csrfToken: null });
+        setHealth(payload);
+        setAuthMode(mode);
+        setAuthReady(true);
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        configureAuth({ mode: "demo", csrfToken: null });
+        setAuthMode("demo");
+        setAuthReady(true);
+        setSessionError(error);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !authMode) return undefined;
+    let cancelled = false;
     setSessionError(null);
     apiGet(`/api/session?user_id=${encodeURIComponent(userId)}`, userId)
       .then((payload) => {
         if (cancelled) return;
+        configureAuth({
+          mode: payload.auth?.mode || authMode,
+          csrfToken: payload.auth?.csrf_token || null,
+        });
+        setLoginRequired(false);
         setSession(payload);
         setStationId((previous) => (payload.stations.some((station) => station.id === previous) ? previous : payload.stations[0]?.id || ""));
         setSelectedDeviceId(null);
@@ -371,10 +470,50 @@ export default function App() {
         setData(null);
       })
       .catch((error) => {
-        if (!cancelled) setSessionError(error);
+        if (cancelled) return;
+        if (authMode === "local" && ["AUTH_REQUIRED", "AUTH_SESSION_INVALID"].includes(error.code)) {
+          configureAuth({ mode: "local", csrfToken: null });
+          setSession(null);
+          setLoginRequired(true);
+          setLoginError(null);
+          return;
+        }
+        setSessionError(error);
       });
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [authReady, authMode, userId, sessionNonce]);
+
+  const login = async (username, password) => {
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      const payload = await apiLogin(username, password);
+      configureAuth({ mode: "local", csrfToken: payload.csrf_token });
+      localStorage.setItem("energy-ops-user", payload.user.id);
+      setUserId(payload.user.id);
+      setLoginRequired(false);
+      setSessionError(null);
+      setSessionNonce((value) => value + 1);
+    } catch (error) {
+      setLoginError(error.message);
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const logout = async () => {
+    try {
+      await apiLogout();
+    } catch {
+      // The local session is cleared on the client even if the server already expired it.
+    }
+    configureAuth({ mode: "local", csrfToken: null });
+    setSession(null);
+    setData(null);
+    setPage("overview");
+    setLoginError(null);
+    setLoginRequired(true);
+  };
 
   const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -505,7 +644,20 @@ export default function App() {
   };
 
   const pageTitle = NAV.find((item) => item.id === page)?.label || "电站总览";
-  const canAudit = ["u_manager", "u_deputy", "u_auditor"].includes(userId);
+  const canAudit = Boolean(user?.permissions?.includes("audit.read"));
+  const dataMode = session?.environment?.upstream_data_mode || health?.upstream_data_mode || "mock";
+  const isMockData = dataMode === "mock";
+
+  if (authReady && authMode === "local" && loginRequired && !session) {
+    return (
+      <LoginPage
+        onLogin={login}
+        busy={loginBusy}
+        error={loginError}
+        version={health?.version}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -544,14 +696,14 @@ export default function App() {
           <div className="safety-title"><ShieldCheck size={17} /><strong>运行边界</strong></div>
           <p>写操作先提案，独立授权人确认后执行。</p>
           <div className="safety-tags">
-            <span><i />上游 API · 合成数据</span>
+            <span><i />上游 API · {isMockData ? "合成数据" : "甲方数据"}</span>
             <span><i />模拟网关</span>
           </div>
         </div>
 
         <div className="sidebar-foot">
-          <span>公开资料学习项目</span>
-          <small>v1.0 · {session?.agent_mode ? modeLabel(session.agent_mode) : "受控工具编排"}</small>
+          <span>新能源受控运维交付版</span>
+          <small>v{health?.version || "1.1"} · {session?.agent_mode ? modeLabel(session.agent_mode) : "受控工具编排"}</small>
         </div>
       </aside>
 
@@ -568,16 +720,33 @@ export default function App() {
             </div>
           </div>
           <div className="topbar-right">
-            <div className="demo-flag" title="业务数据经上游 HTTP API 读取；当前为本地 mock 上游合成数据，未接真实电站"><span />上游 API 合成演示 · 非真实电站</div>
-            <label className="identity-switch">
-              <UserRound size={15} />
-              <span className="sr-only">切换演示身份</span>
-              <select value={userId} onChange={(event) => switchUser(event.target.value)} aria-label="切换演示身份">
-                {(session?.users || []).map((item) => (
-                  <option key={item.id} value={item.id}>{item.name} · {item.title}</option>
-                ))}
-              </select>
-            </label>
+            <div
+              className={`demo-flag ${isMockData ? "" : "is-live"}`}
+              title={isMockData
+                ? "业务数据经上游 HTTP API 读取；当前为本地 mock 上游合成数据，未接真实电站"
+                : "业务数据经甲方四类上游 HTTP API 读取；Agent 不直接连接设备，也不具备物理控制能力"}
+            >
+              <span />{isMockData ? "上游 API 合成演示 · 非真实电站" : "甲方上游 API · 受控只读接入"}
+            </div>
+            {authMode === "demo" ? (
+              <label className="identity-switch">
+                <UserRound size={15} />
+                <span className="sr-only">切换演示身份</span>
+                <select value={userId} onChange={(event) => switchUser(event.target.value)} aria-label="切换演示身份">
+                  {(session?.users || []).map((item) => (
+                    <option key={item.id} value={item.id}>{item.name} · {item.title}</option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div className="account-chip">
+                <UserRound size={15} />
+                <span><strong>{user?.name || "当前用户"}</strong><small>{user?.title || ""}</small></span>
+                {authMode === "local" && (
+                  <button type="button" onClick={logout} title="退出登录" aria-label="退出登录"><LogOut size={14} /></button>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
@@ -592,10 +761,12 @@ export default function App() {
         <main className="content">
           {sessionError && (
             <div className="page-wrap">
-              <ErrorBanner error={sessionError} onRetry={() => setUserId((value) => `${value}`) || window.location.reload()} />
+              <ErrorBanner error={sessionError} onRetry={() => window.location.reload()} />
             </div>
           )}
-          {!session && !sessionError && <Spinner label="正在建立演示身份与权限范围" />}
+          {!session && !sessionError && (
+            <Spinner label={authMode === "demo" ? "正在建立演示身份与权限范围" : "正在加载会话与权限范围"} />
+          )}
 
           {session && page === "overview" && (
             <OverviewPage
@@ -609,6 +780,7 @@ export default function App() {
               onRetry={refresh}
               navigate={navigate}
               setSelectedDeviceId={setSelectedDeviceId}
+              isMockData={isMockData}
             />
           )}
 
@@ -627,6 +799,7 @@ export default function App() {
               setSelectedDeviceId={setSelectedDeviceId}
               navigate={navigate}
               onAskAgent={(text) => { setAgentDraft(text); navigate("agent"); }}
+              isMockData={isMockData}
             />
           )}
 
@@ -645,6 +818,7 @@ export default function App() {
               refresh={refresh}
               reloadKey={reloadKey}
               chatEndRef={chatEndRef}
+              isMockData={isMockData}
             />
           )}
 
@@ -712,7 +886,7 @@ export default function App() {
   );
 }
 
-function OverviewPage({ user, stations, currentStation, onStation, data, loading, error, onRetry, navigate, setSelectedDeviceId }) {
+function OverviewPage({ user, stations, currentStation, onStation, data, loading, error, onRetry, navigate, setSelectedDeviceId, isMockData }) {
   const station = data?.stations?.[0] || null;
   const keyMetrics = station?.key_metrics || [];
   const groupedMetrics = useMemo(() => {
@@ -770,7 +944,7 @@ function OverviewPage({ user, stations, currentStation, onStation, data, loading
             <div className="metric-board">
               <div className="board-head">
                 <div><span className="eyebrow">实时关键量</span><h3>当前运行快照</h3></div>
-                <span className="source-stamp"><Database size={13} />上游 API · DEMO-SCADA-SIM</span>
+                <span className="source-stamp"><Database size={13} />上游 API · {isMockData ? "DEMO-SCADA-SIM" : "SCADA"}</span>
               </div>
               <div className="metric-grid">
                 {groupedMetrics.map((group) => (
@@ -785,7 +959,9 @@ function OverviewPage({ user, stations, currentStation, onStation, data, loading
                   </div>
                 ))}
               </div>
-              <div className="board-foot"><Clock3 size={13} />采样 {timeText(groupedMetrics[0]?.rows?.[0]?.observed_at)} · 上游 SCADA API 返回的合成演示值，非现场采集</div>
+              <div className="board-foot">
+                <Clock3 size={13} />采样 {timeText(groupedMetrics[0]?.rows?.[0]?.observed_at)} · {isMockData ? "上游 SCADA API 返回的合成演示值，非现场采集" : "上游 SCADA API 返回值，非现场直连"}
+              </div>
             </div>
           </section>
 
@@ -861,7 +1037,7 @@ function OverviewPage({ user, stations, currentStation, onStation, data, loading
   );
 }
 
-function AssetsPage({ user, stations, currentStation, onStation, devices, loading, error, onRetry, userId, selectedDeviceId, setSelectedDeviceId, navigate, onAskAgent }) {
+function AssetsPage({ user, stations, currentStation, onStation, devices, loading, error, onRetry, userId, selectedDeviceId, setSelectedDeviceId, navigate, onAskAgent, isMockData }) {
   const [detail, setDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
@@ -882,7 +1058,7 @@ function AssetsPage({ user, stations, currentStation, onStation, devices, loadin
 
   const active = detail?.device || devices?.find((item) => item.id === selectedDeviceId) || null;
   const hypotheses = detail?.diagnosis?.found ? detail.diagnosis.result.payload?.hypotheses || [] : [];
-  const askAbout = active ? `分析 ${active.code} 的异常原因，给出证据、概率和演示 SOP。` : "";
+  const askAbout = active ? `分析 ${active.code} 的异常原因，给出证据、概率和适用 SOP。` : "";
 
   return (
     <div className="page-wrap">
@@ -970,7 +1146,7 @@ function AssetsPage({ user, stations, currentStation, onStation, devices, loadin
                 </div>
                 {(detail?.histories || []).length > 0 && (
                   <>
-                    <h3 className="subhead"><History size={17} />近 120 分钟趋势 <small>上游 SCADA API · DEMO-SCADA-SIM 历史序列</small></h3>
+                    <h3 className="subhead"><History size={17} />近 120 分钟趋势 <small>上游 SCADA API · {isMockData ? "DEMO-SCADA-SIM" : "SCADA"} 历史序列</small></h3>
                     <div className="history-grid">
                       {detail.histories.map((series) => (
                         <div className="history-card" key={series.metric}>
@@ -1030,7 +1206,7 @@ function AssetsPage({ user, stations, currentStation, onStation, devices, loadin
   );
 }
 
-function AgentPage({ user, live, busy, error, draft, setDraft, send, openTrace, setOpenTrace, navigate, refresh, reloadKey, chatEndRef }) {
+function AgentPage({ user, live, busy, error, draft, setDraft, send, openTrace, setOpenTrace, navigate, refresh, reloadKey, chatEndRef, isMockData }) {
   const textareaRef = useRef(null);
   const submit = (event) => {
     event.preventDefault();
@@ -1071,7 +1247,7 @@ function AgentPage({ user, live, busy, error, draft, setDraft, send, openTrace, 
                     <div className="answer-meta">
                       <span className="mode-chip small">{modeLabel(live.mode)}</span>
                       <span>{live.tool_trace?.length || 0} 次工具调用</span>
-                      <span>上游 API · 合成演示数据</span>
+                      <span>上游 API · {isMockData ? "合成演示数据" : "业务数据"}</span>
                     </div>
                     <MarkdownBlock text={live.answer} />
                     {live.context?.proposal && (
@@ -1403,7 +1579,7 @@ function OrderDetail({ userId, user, detail, onRefresh }) {
             </div>
           ))}
         </div>
-      ) : <p className="muted-copy">尚未记录审批后执行事件。初始演示工单不包含更早的历史审计。</p>}
+      ) : <p className="muted-copy">尚未记录审批后执行事件。初始工单不包含更早的历史审计。</p>}
       <div className="order-action-box">
         <div className="order-action-head">
           <div><ShieldCheck size={18} /><span><strong>推进工单需要人工审批</strong><small>网页只提供提案入口；批准前工单不会变化。</small></span></div>

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -21,15 +22,18 @@ from PIL import Image, ImageStat
 from playwright.sync_api import Page, sync_playwright
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "output" / "energy-ops-verification"
-CHROMIUM = Path(
-    r"C:\Users\20875\AppData\Local\ms-playwright\chromium-1217"
-    r"\chrome-win64\chrome.exe"
-)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
+
+
+def launch_chromium(playwright):
+    executable = os.environ.get("ENERGY_E2E_CHROMIUM", "").strip()
+    if executable:
+        return playwright.chromium.launch(executable_path=executable, headless=True)
+    return playwright.chromium.launch(headless=True)
 
 
 def wait_ready(page: Page) -> None:
@@ -168,7 +172,7 @@ def main() -> int:
     failed_requests: list[str] = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=str(CHROMIUM), headless=True)
+        browser = launch_chromium(p)
         context = browser.new_context(viewport={"width": 1440, "height": 900}, locale="zh-CN")
         page = context.new_page()
         page.on(
@@ -225,7 +229,7 @@ def main() -> int:
         page.locator(".send-btn").click()
         page.wait_for_selector(".answer-card .trace-box", timeout=25_000)
         page.wait_for_timeout(700)
-        agent_text = visible_text(page)
+        agent_text = visible_text(page, 20_000)
         report["checks"]["agent_diagnostic_evidence_boundary"] = all(
             token in agent_text
             for token in ["候选", "待验证", "未确认根因", "待审批提案"]
@@ -346,7 +350,11 @@ def main() -> int:
 
         # 8. Sources page distinguishes curated public references from original SOP.
         nav(page, "来源资料库")
-        page.wait_for_selector(".source-section", timeout=15_000)
+        page.wait_for_selector(".source-card", timeout=15_000)
+        page.wait_for_function(
+            "() => document.body.innerText.includes('SunSpec')",
+            timeout=15_000,
+        )
         source_text = visible_text(page)
         report["checks"]["sources_visible"] = "公开参考" in source_text or "公开资料" in source_text
         report["checks"]["sources_contain_sunspec"] = "SunSpec" in source_text

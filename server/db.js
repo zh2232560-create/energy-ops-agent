@@ -42,6 +42,28 @@ CREATE TABLE IF NOT EXISTS users (
   permissions_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS local_credentials (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  username TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  must_change_password INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  csrf_token TEXT NOT NULL,
+  auth_method TEXT NOT NULL DEFAULT 'cookie',
+  user_agent TEXT,
+  ip TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires ON auth_sessions(expires_at);
+
 CREATE TABLE IF NOT EXISTS stations (
   id TEXT PRIMARY KEY,
   code TEXT NOT NULL UNIQUE,

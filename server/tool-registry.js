@@ -25,7 +25,12 @@ const latestObservedAt = (measurements) =>
     .filter(Boolean)
     .sort((a, b) => Date.parse(b) - Date.parse(a))[0] || null;
 
-export function createToolRegistry(db, { upstream = createUpstreamClient() } = {}) {
+export function createToolRegistry(
+  db,
+  { upstream = createUpstreamClient(), dataMode = "mock" } = {},
+) {
+  const simulatedFor = (value) =>
+    value === undefined || value === null ? dataMode === "mock" : Boolean(value);
   const scopeCache = new Map();
   const scopesFor = (userId) => {
     if (!scopeCache.has(userId)) {
@@ -131,7 +136,12 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
         )
         .sort((a, b) => a.id.localeCompare(b.id));
       if (stations.length === 0) {
-        return { stations: [], recent_diagnoses: [], simulated: true, generated_at: nowIso() };
+        return {
+          stations: [],
+          recent_diagnoses: [],
+          simulated: dataMode === "mock",
+          generated_at: nowIso(),
+        };
       }
 
       const keyMetricNames = new Set([
@@ -204,7 +214,7 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
         recent_diagnoses: detail
           .flatMap((item) => item.diagnoses)
           .sort((a, b) => Date.parse(b.generated_at) - Date.parse(a.generated_at)),
-        simulated: true,
+        simulated: dataMode === "mock",
         data_origin: `${detail[0]?.source || "UPSTREAM-SCADA"} / UPSTREAM-ALGORITHM-API`,
         generated_at: nowIso(),
       };
@@ -323,7 +333,7 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
       return {
         ...data,
         measurements: data.measurements || [],
-        simulated: data.simulated ?? true,
+        simulated: simulatedFor(data.simulated),
         source_system: data.source_system || "UPSTREAM-SCADA",
         queried_at: data.queried_at || nowIso(),
       };
@@ -367,7 +377,7 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
         metric: args.metric,
         window_minutes: args.window_minutes,
         points: data.points || [],
-        simulated: data.simulated ?? true,
+        simulated: simulatedFor(data.simulated),
         source_system: data.source_system || "UPSTREAM-SCADA",
       };
     },
@@ -405,7 +415,7 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
       );
       return {
         alarms: data.alarms || [],
-        simulated: data.simulated ?? true,
+        simulated: simulatedFor(data.simulated),
         source_systems: data.source_systems || ["UPSTREAM-SCADA"],
       };
     },
@@ -1702,6 +1712,9 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
     listDefinitions,
     scopesFor,
     serializeProposal,
+    dataMode,
+    getUpstreamStatus: () =>
+      typeof upstream.getStatus === "function" ? upstream.getStatus() : null,
     dataSources: {
       assets: "http-api",
       scada: "http-api",
@@ -1709,6 +1722,7 @@ export function createToolRegistry(db, { upstream = createUpstreamClient() } = {
       workorders: "http-api",
       knowledge: "local-sqlite",
       governance: "local-sqlite",
+      upstream_mode: dataMode,
     },
   };
 }

@@ -5,11 +5,14 @@ import {
   advanceMockTelemetry,
   createMockState,
   loadMockFixture,
+  readMockStateFile,
+  restoreMockState,
   serializeAlarm,
   serializeAlgorithmResult,
   serializeDevice,
   serializeTelemetry,
   serializeWorkOrder,
+  writeMockStateFile,
 } from "./mock-upstream-data.js";
 
 const DEFAULT_TOKENS = {
@@ -62,8 +65,21 @@ export function createMockUpstream({
   tokens = {},
   now = Date.now(),
   logger = null,
+  statePath = null,
 } = {}) {
   const state = createMockState(fixture, { now });
+  const persisted = readMockStateFile(statePath);
+  if (persisted) {
+    try {
+      restoreMockState(state, persisted);
+      // Restored telemetry would otherwise stay stale until the next tick,
+      // making control proposals fail the freshness check right after restart.
+      advanceMockTelemetry(state, now);
+    } catch (error) {
+      throw new Error(`mock 上游状态文件结构无效：${statePath}（${error.message}）`);
+    }
+  }
+  const saveState = () => writeMockStateFile(statePath, state);
   const serviceTokens = { ...DEFAULT_TOKENS, ...tokens };
   const requestLog = [];
   const app = express();
@@ -316,6 +332,7 @@ export function createMockUpstream({
     state.workOrders.push(row);
     const data = { work_order: serializeWorkOrder(row, state) };
     write.remember(data, 201);
+    saveState();
     sendOk(res, data, 201);
   });
 
@@ -339,6 +356,7 @@ export function createMockUpstream({
       assignee_id: parsed.assignee_id,
     };
     write.remember(data);
+    saveState();
     sendOk(res, data);
   });
 
@@ -373,6 +391,7 @@ export function createMockUpstream({
       previous_status: previousStatus,
     };
     write.remember(data);
+    saveState();
     sendOk(res, data);
   });
 
@@ -403,7 +422,12 @@ export function createMockUpstream({
     app,
     state,
     requestLog,
-    tick: () => advanceMockTelemetry(state, Date.now()),
+    statePath,
+    tick: () => {
+      advanceMockTelemetry(state, Date.now());
+      saveState();
+    },
+    flush: saveState,
     injectFault(fault) {
       state.faults.push({ method: "GET", ...fault });
     },

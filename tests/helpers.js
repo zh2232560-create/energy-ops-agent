@@ -20,14 +20,20 @@ export async function buildMemoryApp({
   env,
 } = {}) {
   const mock = await startMockUpstream({ port: 0, ...mockOptions });
-  const instance = createServer({
-    dbPath: ":memory:",
-    staticDir: null,
-    upstream: upstreamFor(mock, upstreamOptions),
-    config,
-    llm,
-    env,
-  });
+  let instance;
+  try {
+    instance = createServer({
+      dbPath: ":memory:",
+      staticDir: null,
+      upstream: upstreamFor(mock, upstreamOptions),
+      config,
+      llm,
+      env,
+    });
+  } catch (error) {
+    await mock.close();
+    throw error;
+  }
   return {
     ...instance,
     mock,

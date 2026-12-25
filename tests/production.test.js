@@ -15,6 +15,10 @@ const SECRETS = [
 function productionEnv(overrides = {}) {
   return {
     NODE_ENV: "production",
+    UPSTREAM_DATA_MODE: "mock",
+    AUTH_MODE: "demo",
+    AUTH_ALLOW_DEMO_HEADER: "true",
+    AUTH_COOKIE_SECURE: "false",
     LLM_API_KEY: SECRETS[0],
     ENERGY_DB_PATH: ":memory:",
     ASSET_API_BASE_URL: "https://asset.example.invalid/api/v1/assets",

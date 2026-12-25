@@ -8,8 +8,9 @@ export async function startMockUpstream({
   tokens,
   now,
   logger,
+  statePath = null,
 } = {}) {
-  const mock = createMockUpstream({ tokens, now, logger });
+  const mock = createMockUpstream({ tokens, now, logger, statePath });
   const server = await new Promise((resolve, reject) => {
     const listening = mock.app.listen(port, host, () => resolve(listening));
     listening.on("error", reject);
@@ -26,7 +27,10 @@ export async function startMockUpstream({
       algorithms: `${root}/api/v1/algorithms`,
       workorders: `${root}/api/v1/workorders`,
     },
-    close: () => new Promise((resolve) => server.close(resolve)),
+    close: async () => {
+      mock.flush();
+      await new Promise((resolve) => server.close(resolve));
+    },
   };
 }
 
@@ -38,10 +42,12 @@ if (isMain) {
   const port = Number(process.env.UPSTREAM_PORT) || 4327;
   const host = process.env.HOST || "127.0.0.1";
   const simulate = process.env.UPSTREAM_SIMULATE !== "false";
+  const statePath = process.env.UPSTREAM_STATE_PATH || null;
   const instance = await startMockUpstream({
     port,
     host,
     logger: (line) => console.log(`[mock-upstream] ${line}`),
+    statePath,
   });
   let timer = null;
   if (simulate) {
@@ -49,6 +55,7 @@ if (isMain) {
     timer.unref?.();
   }
   console.log(`Mock upstream API listening on ${instance.root}`);
+  if (statePath) console.log(`Mock upstream state file: ${statePath}`);
   console.log("This service is a local API simulator, not a production energy system.");
 
   const shutdown = () => {

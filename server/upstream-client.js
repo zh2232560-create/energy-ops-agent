@@ -24,18 +24,87 @@ export function defaultUpstreamConfig(env = process.env) {
       workorders: env.WORKORDER_API_TOKEN || DEFAULT_TOKENS.workorders,
     },
     timeoutMs: Math.max(100, Number(env.UPSTREAM_TIMEOUT_MS) || 2500),
+    resilience: {
+      failureThreshold: Math.max(1, Number(env.UPSTREAM_FAILURE_THRESHOLD) || 5),
+      resetTimeoutMs: Math.max(100, Number(env.UPSTREAM_CIRCUIT_RESET_MS) || 30_000),
+      maxRetries: Math.max(0, Math.min(5, Number(env.UPSTREAM_MAX_RETRIES) || 0)),
+      retryBaseMs: Math.max(1, Number(env.UPSTREAM_RETRY_BASE_MS) || 200),
+    },
   };
 }
 
 export function createUpstreamClient(options = {}) {
-  const defaults = defaultUpstreamConfig();
+  // Read resilience defaults from an env object when a caller passes one so
+  // tests never depend on the ambient process environment.
+  const defaults = defaultUpstreamConfig(options.env);
+  const resilienceInput = { ...defaults.resilience, ...(options.resilience || {}) };
+  const resilience = {
+    failureThreshold: Math.max(1, Number(resilienceInput.failureThreshold) || 5),
+    resetTimeoutMs: Math.max(100, Number(resilienceInput.resetTimeoutMs) || 30_000),
+    maxRetries: Math.max(0, Math.min(5, Number(resilienceInput.maxRetries) || 0)),
+    retryBaseMs: Math.max(1, Number(resilienceInput.retryBaseMs) || 200),
+  };
   const config = {
     baseUrls: { ...defaults.baseUrls, ...(options.baseUrls || {}) },
     tokens: { ...defaults.tokens, ...(options.tokens || {}) },
     timeoutMs: Math.max(100, Number(options.timeoutMs) || defaults.timeoutMs),
+    resilience,
+  };
+  const fetchImpl = options.fetchImpl || fetch;
+  const sleep = options.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const now = options.now || (() => Date.now());
+  const circuits = new Map();
+
+  const circuitFor = (service) => {
+    if (!circuits.has(service)) {
+      circuits.set(service, {
+        state: "closed",
+        failures: 0,
+        opened_at: null,
+        next_attempt_at: null,
+        last_error_code: null,
+        last_error_at: null,
+      });
+    }
+    return circuits.get(service);
   };
 
-  const request = async (
+  const assertCircuitAllows = (service) => {
+    const circuit = circuitFor(service);
+    if (circuit.state !== "open") return;
+    if (now() < Date.parse(circuit.next_attempt_at)) {
+      throw new ToolError(
+        "UPSTREAM_CIRCUIT_OPEN",
+        `${service} 上游熔断中，暂不发起请求，请稍后重试。`,
+        503,
+      );
+    }
+    // Allow one probe request through; a failure re-opens the circuit.
+    circuit.state = "half_open";
+  };
+
+  const recordSuccess = (service) => {
+    const circuit = circuitFor(service);
+    circuit.state = "closed";
+    circuit.failures = 0;
+    circuit.opened_at = null;
+    circuit.next_attempt_at = null;
+  };
+
+  const recordFailure = (service, error) => {
+    const circuit = circuitFor(service);
+    const timestamp = now();
+    circuit.failures += 1;
+    circuit.last_error_code = error?.code || "UPSTREAM_ERROR";
+    circuit.last_error_at = new Date(timestamp).toISOString();
+    if (circuit.state === "half_open" || circuit.failures >= resilience.failureThreshold) {
+      circuit.state = "open";
+      circuit.opened_at = new Date(timestamp).toISOString();
+      circuit.next_attempt_at = new Date(timestamp + resilience.resetTimeoutMs).toISOString();
+    }
+  };
+
+  const performRequest = async (
     service,
     path,
     { method = "GET", query, body, requestId, idempotencyKey, rowVersion } = {},
@@ -57,7 +126,7 @@ export function createUpstreamClient(options = {}) {
 
     let response;
     try {
-      response = await fetch(url, {
+      response = await fetchImpl(url, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -65,17 +134,23 @@ export function createUpstreamClient(options = {}) {
       });
     } catch (error) {
       if (error?.name === "TimeoutError" || error?.name === "AbortError") {
-        throw new ToolError(
+        const timeoutError = new ToolError(
           "UPSTREAM_TIMEOUT",
           `${service} 上游接口超过 ${config.timeoutMs} ms 未响应。`,
           504,
         );
+        timeoutError.retryable = true;
+        timeoutError.circuitFailure = true;
+        throw timeoutError;
       }
-      throw new ToolError(
+      const networkError = new ToolError(
         "UPSTREAM_UNAVAILABLE",
         `${service} 上游接口不可达：${error?.message || "网络错误"}。`,
         502,
       );
+      networkError.retryable = true;
+      networkError.circuitFailure = true;
+      throw networkError;
     }
 
     const text = await response.text();
@@ -83,11 +158,13 @@ export function createUpstreamClient(options = {}) {
     try {
       payload = text ? JSON.parse(text) : null;
     } catch {
-      throw new ToolError(
+      const invalidJson = new ToolError(
         "UPSTREAM_INVALID_RESPONSE",
         `${service} 上游接口返回了非 JSON 响应。`,
         502,
       );
+      invalidJson.circuitFailure = true;
+      throw invalidJson;
     }
 
     if (!response.ok) {
@@ -104,23 +181,65 @@ export function createUpstreamClient(options = {}) {
             : response.status === 400
               ? 400
               : 502;
-      throw new ToolError(code, message, mappedStatus);
+      const httpError = new ToolError(code, message, mappedStatus);
+      httpError.upstreamStatus = response.status;
+      httpError.retryable = response.status >= 500 || response.status === 429;
+      httpError.circuitFailure = response.status >= 500;
+      throw httpError;
     }
     if (!payload || payload.ok !== true || !("data" in payload)) {
-      throw new ToolError(
+      const invalidEnvelope = new ToolError(
         "UPSTREAM_INVALID_RESPONSE",
         `${service} 上游接口响应不符合约定的 { ok, data } 包装。`,
         502,
       );
+      invalidEnvelope.circuitFailure = true;
+      throw invalidEnvelope;
     }
     return payload.data;
   };
+
+  const request = async (service, path, options = {}) => {
+    const method = String(options.method || "GET").toUpperCase();
+    const idempotentReplaySafe = ["GET", "HEAD", "OPTIONS"].includes(method) || Boolean(options.idempotencyKey);
+    const maxAttempts = idempotentReplaySafe ? resilience.maxRetries + 1 : 1;
+    let lastError;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      assertCircuitAllows(service);
+      try {
+        const data = await performRequest(service, path, options);
+        recordSuccess(service);
+        return data;
+      } catch (error) {
+        lastError = error;
+        if (error?.circuitFailure) recordFailure(service, error);
+        const canRetry = attempt < maxAttempts && Boolean(error?.retryable);
+        if (!canRetry) throw error;
+        await sleep(resilience.retryBaseMs * 2 ** (attempt - 1));
+      }
+    }
+    throw lastError;
+  };
+
+  const getStatus = () => ({
+    policy: {
+      failure_threshold: resilience.failureThreshold,
+      reset_timeout_ms: resilience.resetTimeoutMs,
+      max_retries: resilience.maxRetries,
+      retry_base_ms: resilience.retryBaseMs,
+    },
+    services: Object.fromEntries(
+      Object.keys(config.baseUrls).map((service) => [service, { ...circuitFor(service) }]),
+    ),
+  });
 
   return {
     config: {
       baseUrls: { ...config.baseUrls },
       timeoutMs: config.timeoutMs,
+      resilience: { ...resilience },
     },
+    getStatus,
     async listStations({ requestId } = {}) {
       const data = await request("assets", "/stations", { requestId });
       return requireArray(data?.stations, "assets/stations");

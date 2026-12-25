@@ -159,9 +159,20 @@ const clip = (text, max = 180) =>
 
 const percentage = (value) => `${Math.round(Number(value) * 100)}%`;
 
-export function createOpsAgent(db, registry, { llm } = {}) {
+const isClientData = (context) => context?.data_mode === "client";
+const scadaDataLabel = (context) =>
+  isClientData(context)
+    ? "甲方 SCADA 上游 API 返回的数据"
+    : "上游 SCADA API 返回的合成演示量测（当前为本地 mock 上游）";
+const forecastDataLabel = (context) =>
+  isClientData(context)
+    ? "预测来自甲方算法服务 API 返回的结果"
+    : "预测来自上游算法服务 API 的演示结果（当前为本地 mock 上游）";
+
+export function createOpsAgent(db, registry, { llm, dataMode = "mock" } = {}) {
   const llmEnabled = Boolean(llm?.enabled);
   const activeMode = llmEnabled ? LLM_MODE : MODE;
+  const clientData = dataMode === "client";
 
   const call = async (traces, ctx, name, args = {}) => {
     const response = await registry.execute(name, args, {
@@ -392,7 +403,8 @@ export function createOpsAgent(db, registry, { llm } = {}) {
       citations: [],
       work_orders: [],
       proposal: null,
-      simulated: true,
+      simulated: !clientData,
+      data_mode: dataMode,
       mode: activeMode,
       llm: llmEnabled
         ? {
@@ -405,7 +417,11 @@ export function createOpsAgent(db, registry, { llm } = {}) {
         : { enabled: false, attempted: false, ok: null, fallback: false },
       notice: llmEnabled
         ? "大模型只读工具编排：模型仅能看到当前身份可见的只读工具；实时事实以工具结果为准；写请求由服务端确定性路由生成待审批提案。"
-        : "本地受控工具编排（未调用 LLM）；业务数据通过上游 HTTP API 获取，当前默认连接本地 mock 上游（合成演示数据）。",
+        : `本地受控工具编排（未调用 LLM）；业务数据通过上游 HTTP API 获取，${
+            clientData
+              ? "当前连接甲方业务 API（未连接真实控制系统）。"
+              : "当前默认连接本地 mock 上游（合成演示数据）。"
+          }`,
     };
 
     appendAudit(db, {
@@ -810,7 +826,7 @@ async function handleRealtime({ call, traces, ctx, context, station, device }) {
         `| ${row.device_code} | ${row.label} | **${fmt(row.value, 2)} ${row.unit === "state" ? "" : row.unit}**${row.value_text ? `（${row.value_text}）` : ""} | ${row.quality} | ${localTime(row.observed_at)} |`,
     ),
     "",
-    `**数据口径**：上游 SCADA API 返回的合成演示量测（当前为本地 mock 上游），来源 \`${realtime.result.source_system}\`，非现场采集。`,
+    `**数据口径**：${scadaDataLabel(context)}，来源 \`${realtime.result.source_system}\`${isClientData(context) ? "，仅作为运维决策参考。" : "，非现场采集。"}`,
     "",
     `**活动告警**：${alarms.ok ? alarms.result.alarms.map((alarm) => `\`${alarm.id}\` ${alarm.title}`).join("；") || "无" : "查询失败"}。`,
   ];
@@ -873,7 +889,7 @@ async function handleForecast({ call, traces, ctx, context, station }) {
     "",
     `预测生成于 ${localTime(item.generated_at)}，有效至 ${localTime(item.valid_until)}，模型自报置信度 ${fmt(item.confidence * 100, 0)}%。${item.stale ? " **该结果已过期，仅供排查，不应直接用于调度决策。**" : ""}`,
     "",
-    `口径提示：预测来自上游算法服务 API 的演示结果（当前为本地 mock 上游），不是现场校准结果；“预测区间”也不等于保证值。`,
+    `口径提示：${forecastDataLabel(context)}，“预测区间”不等于保证值。`,
   );
   return lines.join("\n");
 }
@@ -940,7 +956,7 @@ async function handleDiagnosis({ call, traces, ctx, context, station, device, ca
   lines.push(
     "### 一、先核验量测质量",
     "",
-    `来源：\`${realtime.result.source_system}\`（上游 SCADA API，当前为本地 mock 上游合成演示）；台账对象版本 v${device.row_version}；算法结果${hypothesisResult?.stale ? "已过期" : "在有效期内"}。`,
+    `来源：\`${realtime.result.source_system}\`（${isClientData(context) ? "甲方 SCADA 上游 API" : "上游 SCADA API，当前为本地 mock 上游合成演示"}）；台账对象版本 v${device.row_version}；算法结果${hypothesisResult?.stale ? "已过期" : "在有效期内"}。`,
     "",
     "| 实测项 | 工具返回值 | 质量 / 采样时间 |",
     "|---|---:|---|",
