@@ -1,0 +1,432 @@
+{
+  "users": [
+    {
+      "id": "u_operator",
+      "name": "张海港",
+      "role": "operator",
+      "title": "值班员",
+      "can_approve": 0,
+      "permissions_json": "[\"asset.read\",\"scada.read\",\"algorithm.read\",\"workorder.read\",\"workorder.create\",\"control.request\",\"knowledge.read\",\"approval.read\"]"
+    },
+    {
+      "id": "u_engineer",
+      "name": "陈砚",
+      "role": "engineer",
+      "title": "运维工程师",
+      "can_approve": 0,
+      "permissions_json": "[\"asset.read\",\"scada.read\",\"algorithm.read\",\"workorder.read\",\"workorder.create\",\"workorder.assign\",\"workorder.update\",\"control.request\",\"knowledge.read\",\"approval.read\"]"
+    },
+    {
+      "id": "u_manager",
+      "name": "周岚",
+      "role": "manager",
+      "title": "值长 / 审批人",
+      "can_approve": 1,
+      "permissions_json": "[\"asset.read\",\"scada.read\",\"algorithm.read\",\"workorder.read\",\"workorder.create\",\"workorder.assign\",\"workorder.update\",\"control.request\",\"knowledge.read\",\"approval.read\",\"approval.decide\",\"audit.read\"]"
+    },
+    {
+      "id": "u_deputy",
+      "name": "宋宁",
+      "role": "manager",
+      "title": "副值长 / 审批人",
+      "can_approve": 1,
+      "permissions_json": "[\"asset.read\",\"scada.read\",\"algorithm.read\",\"workorder.read\",\"workorder.create\",\"workorder.assign\",\"workorder.update\",\"control.request\",\"knowledge.read\",\"approval.read\",\"approval.decide\",\"audit.read\"]"
+    },
+    {
+      "id": "u_auditor",
+      "name": "林澈",
+      "role": "auditor",
+      "title": "只读审计员",
+      "can_approve": 0,
+      "permissions_json": "[\"asset.read\",\"scada.read\",\"algorithm.read\",\"workorder.read\",\"knowledge.read\",\"approval.read\",\"audit.read\"]"
+    }
+  ],
+  "stations": [
+    {
+      "id": "ST-PV-01",
+      "code": "PV-XC-050",
+      "name": "宣城丘陵光伏电站",
+      "type": "集中式光伏",
+      "location": "安徽 · 宣城",
+      "capacity_mw": 50,
+      "capacity_mwh": 0,
+      "status": "运行",
+      "description": "山地集中式光伏，3 个逆变器分区，并网点配置环境监测与关口计量。",
+      "row_version": 3
+    },
+    {
+      "id": "ST-ESS-01",
+      "code": "ESS-CZ-200",
+      "name": "滁州独立储能电站",
+      "type": "独立储能",
+      "location": "安徽 · 滁州",
+      "capacity_mw": 100,
+      "capacity_mwh": 200,
+      "status": "运行",
+      "description": "磷酸铁锂储能系统，20 个电池舱并联接入 110 kV 升压站。",
+      "row_version": 4
+    },
+    {
+      "id": "ST-HYBRID-01",
+      "code": "PVB-LC-060",
+      "name": "巢湖光储一体站",
+      "type": "光储一体",
+      "location": "安徽 · 合肥",
+      "capacity_mw": 30,
+      "capacity_mwh": 60,
+      "status": "运行",
+      "description": "30 MWp 光伏与 60 MWh 储能共用并网点，用于午间移峰和傍晚支撑。",
+      "row_version": 2
+    }
+  ],
+  "user_station_scopes": [
+    {
+      "user_id": "u_operator",
+      "station_id": "ST-PV-01"
+    },
+    {
+      "user_id": "u_operator",
+      "station_id": "ST-ESS-01"
+    },
+    {
+      "user_id": "u_engineer",
+      "station_id": "ST-PV-01"
+    },
+    {
+      "user_id": "u_engineer",
+      "station_id": "ST-ESS-01"
+    },
+    {
+      "user_id": "u_engineer",
+      "station_id": "ST-HYBRID-01"
+    },
+    {
+      "user_id": "u_manager",
+      "station_id": "ST-PV-01"
+    },
+    {
+      "user_id": "u_manager",
+      "station_id": "ST-ESS-01"
+    },
+    {
+      "user_id": "u_manager",
+      "station_id": "ST-HYBRID-01"
+    },
+    {
+      "user_id": "u_deputy",
+      "station_id": "ST-PV-01"
+    },
+    {
+      "user_id": "u_deputy",
+      "station_id": "ST-ESS-01"
+    },
+    {
+      "user_id": "u_deputy",
+      "station_id": "ST-HYBRID-01"
+    },
+    {
+      "user_id": "u_auditor",
+      "station_id": "ST-PV-01"
+    },
+    {
+      "user_id": "u_auditor",
+      "station_id": "ST-ESS-01"
+    },
+    {
+      "user_id": "u_auditor",
+      "station_id": "ST-HYBRID-01"
+    }
+  ],
+  "documents": [
+    {
+      "id": "DOC-DEMO-PV-SOP",
+      "title": "光伏逆变器低功率与组串异常排查 SOP",
+      "publisher": "本项目原创演示规程",
+      "doc_type": "演示 SOP",
+      "version": "v1.0-demo",
+      "url": "",
+      "published_at": "2026-12-25",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "original_demo",
+      "license_note": "为本项目原创编写，仅用于展示受控 Agent 如何引用内部规程，不代表任何客户或标准原文。",
+      "summary": "规定先核验数据质量、再比较同站对象、引用模型证据并经受控工单闭环的演示流程。"
+    },
+    {
+      "id": "DOC-DEMO-BESS-SOP",
+      "title": "储能电池簇温差与 SoC 偏差排查 SOP",
+      "publisher": "本项目原创演示规程",
+      "doc_type": "演示 SOP",
+      "version": "v1.0-demo",
+      "url": "",
+      "published_at": "2026-12-25",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "original_demo",
+      "license_note": "为本项目原创编写，仅用于展示受控 Agent 如何引用内部规程，不代表任何客户或标准原文。",
+      "summary": "规定并行验证热管理与电池一致性假设、按风险升级并禁止 Agent 自行下发控制。"
+    },
+    {
+      "id": "DOC-DEMO-WO-SOP",
+      "title": "运维工单审批与闭环演示 SOP",
+      "publisher": "本项目原创演示规程",
+      "doc_type": "演示 SOP",
+      "version": "v1.0-demo",
+      "url": "",
+      "published_at": "2026-12-25",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "original_demo",
+      "license_note": "为本项目原创编写，仅用于演示。",
+      "summary": "定义申请、审批、执行、验收与模型反馈的审计字段及职责分离要求。"
+    },
+    {
+      "id": "SUNSPEC-701",
+      "title": "SunSpec Model 701 — DER AC Measurement",
+      "publisher": "SunSpec Alliance",
+      "doc_type": "公开数据模型",
+      "version": "models/master（2026-12-25 核验）",
+      "url": "https://github.com/sunspec/models/blob/master/json/model_701.json",
+      "published_at": "",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "public_reference",
+      "license_note": "公开模型定义；此处仅引用字段名、单位和含义，运行数据为合成值。",
+      "summary": "DER 交流量测模型，包含 St、Alrm、W、VA、Var、PF、A 等点位。"
+    },
+    {
+      "id": "SUNSPEC-713",
+      "title": "SunSpec Model 713 — DER Storage Capacity",
+      "publisher": "SunSpec Alliance",
+      "doc_type": "公开数据模型",
+      "version": "models/master（2026-12-25 核验）",
+      "url": "https://github.com/sunspec/models/blob/master/json/model_713.json",
+      "published_at": "",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "public_reference",
+      "license_note": "公开模型定义；此处仅引用字段和公式，运行数据为合成值。",
+      "summary": "DER 储能容量模型，包含 WHRtg、WHAvail、SoC、SoH、Sta。"
+    },
+    {
+      "id": "SUNSPEC-714",
+      "title": "SunSpec Model 714 — DER DC Measurement",
+      "publisher": "SunSpec Alliance",
+      "doc_type": "公开数据模型",
+      "version": "models/master（2026-12-25 核验）",
+      "url": "https://github.com/sunspec/models/blob/master/json/model_714.json",
+      "published_at": "",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "public_reference",
+      "license_note": "公开模型定义；此处仅引用字段，运行数据为合成值。",
+      "summary": "DER 直流测量模型，包含 DCA、DCW、DCWhInj、DCWhAbs、PrtAlrms。"
+    },
+    {
+      "id": "NREL-O&M-2018",
+      "title": "Best Practices for Operation and Maintenance of Photovoltaic and Energy Storage Systems, 3rd Edition",
+      "publisher": "NREL / Sandia / SunSpec Alliance",
+      "doc_type": "公开行业指南",
+      "version": "NREL/TP-7A40-73822",
+      "url": "https://www.osti.gov/biblio/1489002",
+      "published_at": "2018-12-21",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "public_reference",
+      "license_note": "仅引用 OSTI 公开元数据与摘要，不复制报告全文。",
+      "summary": "面向光伏及光储系统运维，目标是降低 O&M 成本、提高有效性并让运维成本更可预测。"
+    },
+    {
+      "id": "GB-T-40090-2021",
+      "title": "GB/T 40090-2021 储能电站运行维护规程",
+      "publisher": "国家市场监督管理总局 / 国家标准化管理委员会",
+      "doc_type": "国家标准（题录）",
+      "version": "GB/T 40090-2021",
+      "url": "https://openstd.samr.gov.cn/bzgk/std/newGbInfo",
+      "published_at": "2021-04-30",
+      "accessed_at": "2026-12-25T13:11:53.385Z",
+      "source_kind": "public_reference",
+      "license_note": "仅登记题录与公开范围信息，未复制标准正文；应用内处置规则为原创演示 SOP。",
+      "summary": "面向储能电站运行、维护与故障处理的推荐性国家标准题录，不替代正式授权文本和站内规程。"
+    }
+  ],
+  "knowledge_chunks": [
+    {
+      "id": "K-PV-01",
+      "document_id": "DOC-DEMO-PV-SOP",
+      "section": "4.1",
+      "heading": "先核验数据质量",
+      "content": "任何功率偏低结论生成前，必须确认采样时间未过期、通信质量为 good、同一设备存在连续历史点；数据过期或质量异常时只能提出通信检查，不得解释为设备故障。",
+      "keywords": "光伏 逆变器 功率低 数据质量 通信 过期 组串",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-PV-02",
+      "document_id": "DOC-DEMO-PV-SOP",
+      "section": "4.2",
+      "heading": "同辐照同容量对象对比",
+      "content": "对比相邻逆变器时应同时核对辐照度、额定容量和运行状态，优先使用归一化功率；不得仅凭单台瞬时功率低于额定值判定故障。",
+      "keywords": "光伏 逆变器 辐照度 相邻 归一化 功率 对比 组串 遮挡 积灰",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-PV-03",
+      "document_id": "DOC-DEMO-PV-SOP",
+      "section": "4.3",
+      "heading": "证据不足时的候选原因",
+      "content": "模型输出必须并列展示各候选原因、支持证据、矛盾证据和待验证项。没有红外图像、IV 曲线或现场测量时，不得将积灰、组件故障等候选原因表述为已确认根因。",
+      "keywords": "光伏 诊断 根因 概率 证据 红外 IV 曲线 遮挡 积灰 故障",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-PV-04",
+      "document_id": "DOC-DEMO-PV-SOP",
+      "section": "4.4",
+      "heading": "现场检查与工单闭环",
+      "content": "现场检查应通过已审批工单安排，优先执行红外测温、钳流表测量与 IV 曲线测试；完成后回填复测功率、处理措施、更换物料与是否关闭模型告警，形成可审计闭环。",
+      "keywords": "光伏 工单 巡检 红外 复测 闭环 消缺",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-ESS-01",
+      "document_id": "DOC-DEMO-BESS-SOP",
+      "section": "5.1",
+      "heading": "确认量测质量与安全告警",
+      "content": "分析储能电池簇前，先核对 SoC、SoH、温差、绝缘电阻和运行状态的采样时间与质量。出现烟感、可燃气体、明火、绝缘急剧下降或温升失控等信号时，应走现场应急程序，不由 Agent 继续远程排查。",
+      "keywords": "储能 电池簇 SoC SoH 温差 绝缘 热失控 应急 告警",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-ESS-02",
+      "document_id": "DOC-DEMO-BESS-SOP",
+      "section": "5.2",
+      "heading": "并列验证电池与热管理假设",
+      "content": "SoC 偏差与温差同时出现时，应并列检查单体一致性、热管理风道和 BMS 采样偏差。将同舱邻簇、空调送风/回风温度与原始 BMS 采样交叉核对，当前证据不足时保留多个候选假设。",
+      "keywords": "储能 电池簇 一致性 热管理 空调 BMS 采样 SoC 温差 根因",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-ESS-03",
+      "document_id": "DOC-DEMO-BESS-SOP",
+      "section": "5.3",
+      "heading": "检修与降出力审批",
+      "content": "涉及停止充电、限制出力、切换运行方式或可能影响电池安全的操作，必须形成含目标、参数、时限、证据和回滚方案的高风险提案，由未发起申请的授权审批人确认；Agent 不得自动批准或直接下发。",
+      "keywords": "储能 控制 停止充电 限功率 审批 授权 回滚 风险",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-WO-01",
+      "document_id": "DOC-DEMO-WO-SOP",
+      "section": "6.1",
+      "heading": "提案与职责分离",
+      "content": "Agent 只能提交待审批提案。申请人、审批人和执行人应有清晰身份记录；审批人必须具备目标电站的范围权限，且不得批准自己发起的提案。",
+      "keywords": "工单 审批 提案 职责分离 权限 自批 审计",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-WO-02",
+      "document_id": "DOC-DEMO-WO-SOP",
+      "section": "6.2",
+      "heading": "批准前复核与闭环证据",
+      "content": "批准时应重新检查对象版本、权限、提案有效期与数据新鲜度。工单关闭必须补充现场测量、处理记录、复测结果与模型反馈，供后续准确率评估和案例检索。",
+      "keywords": "工单 审批 过期 版本 数据新鲜度 闭环 复测 反馈",
+      "source_kind": "original_demo"
+    },
+    {
+      "id": "K-SUN-701",
+      "document_id": "SUNSPEC-701",
+      "section": "DERMeasureAC",
+      "heading": "交流有功与状态字段",
+      "content": "SunSpec 701 的总有功功率 W 以 W 为单位，官方说明发电为正、吸收为负；St 表示运行状态，Alrm 为活动告警位域，另有 VA、Var、PF、A 等交流量。",
+      "keywords": "SunSpec 701 有功功率 正负 方向 发电 吸收 状态 告警",
+      "source_kind": "public_reference"
+    },
+    {
+      "id": "K-SUN-713",
+      "document_id": "SUNSPEC-713",
+      "section": "DERStorageCapacity",
+      "heading": "SoC、SoH 与可用能量",
+      "content": "SunSpec 713 给出额定能量 WHRtg、可用能量 WHAvail、SoC、SoH 和状态 Sta，并明确公式：WHAvail = WHRtg * SoC * SoH。",
+      "keywords": "SunSpec 713 储能 SoC SoH 额定能量 可用能量 WHRtg WHAvail 公式",
+      "source_kind": "public_reference"
+    },
+    {
+      "id": "K-SUN-714",
+      "document_id": "SUNSPEC-714",
+      "section": "DERDCMeasurement",
+      "heading": "直流测量字段",
+      "content": "SunSpec 714 定义 DCA、DCW、DCWhInj、DCWhAbs 与端口告警位域 PrtAlrms，可用于组织逆变器直流侧时序遥测语义。",
+      "keywords": "SunSpec 714 直流 电流 功率 告警 逆变器 组串",
+      "source_kind": "public_reference"
+    },
+    {
+      "id": "K-NREL-01",
+      "document_id": "NREL-O&M-2018",
+      "section": "Abstract",
+      "heading": "光伏与储能运维指南的目标",
+      "content": "NREL/TP-7A40-73822 的公开摘要指出，指南旨在降低光伏及光储系统运维成本、提高运维有效性，并通过更标准化的规划与交付提升成本和性能的可预测性。",
+      "keywords": "NREL 光伏 储能 运维 O&M 成本 标准化 可靠性",
+      "source_kind": "public_reference"
+    },
+    {
+      "id": "K-GB-40090",
+      "document_id": "GB-T-40090-2021",
+      "section": "题录说明",
+      "heading": "标准使用边界",
+      "content": "GB/T 40090-2021《储能电站运行维护规程》为本系统提供中文标准题录背景。本演示系统不复制标准正文，不将原创演示 SOP 冒充该国标条款；生产部署应导入获授权的正式标准、设备手册和站内规程。",
+      "keywords": "GB/T 40090 储能 运维 规程 标准 使用边界",
+      "source_kind": "public_reference"
+    }
+  ],
+  "approval_proposals": [
+    {
+      "id": "AP-DEMO-001",
+      "title": "为 BAT-CL-02 创建热管理与一致性联合检查工单",
+      "tool_name": "workorder.create",
+      "station_id": "ST-ESS-01",
+      "target_type": "device",
+      "target_id": "d_bat_02",
+      "args_json": "{\"station_id\":\"ST-ESS-01\",\"device_id\":\"d_bat_02\",\"title\":\"BAT-CL-02 温差与 SoC 偏差联合检查\",\"description\":\"核对单体电压与温度明细，检查 2#簇风道、滤网与出风温度，复核 BMS 采样；作业前执行储能现场风险交底。\",\"priority\":\"high\",\"evidence_refs\":[\"DIAG-ESS-20261225-01\",\"ALM-ESS-2602\",\"ALM-ESS-2603\"]}",
+      "risk_level": "medium",
+      "rationale": "诊断模型提示热管理与一致性两类假设并存，现场检查可用于补充证据并收敛候选原因。",
+      "evidence_json": "[\"DIAG-ESS-20261225-01\",\"ALM-ESS-2602\",\"ALM-ESS-2603\"]",
+      "requested_by": "u_engineer",
+      "requested_at": "2026-12-25T13:00:53.385Z",
+      "required_permission": "approval.decide",
+      "status": "pending",
+      "decided_by": null,
+      "decided_at": null,
+      "decision_note": null,
+      "executed_at": null,
+      "result_json": null,
+      "target_version": 6,
+      "data_observed_at": "2026-12-25T13:10:53.377Z",
+      "expires_at": "2026-12-25T13:56:53.385Z",
+      "station_name": "滁州独立储能电站",
+      "execution_claimed_at": null,
+      "target_code": "BAT-CL-02",
+      "target_name": "2#电池簇"
+    },
+    {
+      "id": "AP-DEMO-002",
+      "title": "将 INV-A01 有功功率上限设为额定值的 70%",
+      "tool_name": "control.request",
+      "station_id": "ST-PV-01",
+      "target_type": "device",
+      "target_id": "d_inv_a01",
+      "args_json": "{\"device_id\":\"d_inv_a01\",\"action\":\"set_power_limit\",\"value_pct\":70,\"duration_min\":30,\"reason\":\"在组串异常排查期间，申请临时限制出力以降低直流侧偏载风险。\",\"evidence_refs\":[\"DIAG-PV-20261225-01\",\"ALM-PV-2601\"]}",
+      "risk_level": "high",
+      "rationale": "控制类写操作。此演示环境仅写入隔离模拟网关，不会连接或操作真实设备。",
+      "evidence_json": "[\"DIAG-PV-20261225-01\",\"ALM-PV-2601\"]",
+      "requested_by": "u_operator",
+      "requested_at": "2026-12-25T13:05:53.385Z",
+      "required_permission": "approval.decide",
+      "status": "pending",
+      "decided_by": null,
+      "decided_at": null,
+      "decision_note": null,
+      "executed_at": null,
+      "result_json": null,
+      "target_version": 7,
+      "data_observed_at": "2026-12-25T13:10:53.377Z",
+      "expires_at": "2026-12-25T13:35:53.385Z",
+      "station_name": "宣城丘陵光伏电站",
+      "execution_claimed_at": null,
+      "target_code": "INV-A01",
+      "target_name": "1#区 A 逆变器"
+    }
+  ]
+}
