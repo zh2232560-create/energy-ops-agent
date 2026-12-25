@@ -1,0 +1,59 @@
+name: energy-ops-agent
+
+services:
+  mock-upstream:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: energy-ops-agent:local
+    command: ["node", "server/mock-upstream-server.js"]
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      UPSTREAM_PORT: 4327
+    restart: unless-stopped
+    networks:
+      - energy_ops_net
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:4327/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+
+  energy-ops-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: energy-ops-agent:local
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 4326
+      ENERGY_DB_PATH: /app/data/energy-ops.sqlite
+      BACKUP_DIR: /app/data/backups
+    ports:
+      - "4326:4326"
+    volumes:
+      - energy_ops_data:/app/data
+    depends_on:
+      mock-upstream:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - energy_ops_net
+
+volumes:
+  energy_ops_data:
+
+networks:
+  energy_ops_net:
+    driver: bridge
