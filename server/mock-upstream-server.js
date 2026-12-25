@@ -36,9 +36,11 @@ const isMain =
 
 if (isMain) {
   const port = Number(process.env.UPSTREAM_PORT) || 4327;
+  const host = process.env.HOST || "127.0.0.1";
   const simulate = process.env.UPSTREAM_SIMULATE !== "false";
   const instance = await startMockUpstream({
     port,
+    host,
     logger: (line) => console.log(`[mock-upstream] ${line}`),
   });
   let timer = null;
