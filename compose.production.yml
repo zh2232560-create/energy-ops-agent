@@ -43,7 +43,7 @@ services:
       HOST: 0.0.0.0
       PORT: 4326
       APP_VERSION: 1.1.0
-      TRUST_PROXY: "1"
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       ENERGY_DB_PATH: /app/data/energy-ops.sqlite
       BACKUP_DIR: /app/data/backups
       # This Compose file is the isolated mock-upstream acceptance deployment.
@@ -65,7 +65,7 @@ services:
       LOCAL_AUTH_USERNAME: ${LOCAL_AUTH_USERNAME:-}
       LOCAL_AUTH_PASSWORD: ${LOCAL_AUTH_PASSWORD:-}
     ports:
-      - "127.0.0.1:4326:4326"
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-4326}:4326"
     volumes:
       - energy_ops_data:/app/data
     depends_on:

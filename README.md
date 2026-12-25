@@ -188,7 +188,7 @@ docker compose -f compose.production.yml ps
 curl http://127.0.0.1:4326/api/ready
 ```
 
-- 应用只绑定 `127.0.0.1:4326`，由宿主机反向代理提供 HTTPS；若需公网访问，请在代理层配置 TLS 和访问控制。
+- 应用默认只绑定 `127.0.0.1:4326`，由宿主机反向代理提供 HTTPS。仅在受控验收环境需要直接用公网 IP 访问时，才在未提交的 `.env` 设置 `APP_BIND_ADDRESS=0.0.0.0`、`TRUST_PROXY=false`，并用防火墙限制来源；正式环境仍推荐 TLS 反向代理。
 - 首次启动创建本地账号后，从 `.env` 移除 `LOCAL_AUTH_PASSWORD` 并重启应用。
 - 数据持久化在命名卷 `energy_ops_data`（主库与备份）和 `mock_upstream_data`（mock 工单与幂等状态）。
 - 默认 `AUTH_MODE=local`、`AUTH_ALLOW_DEMO_HEADER=false`、`AUTH_COOKIE_SECURE=auto`（纯 HTTP 本机访问不加 `Secure`；HTTPS 或反向代理传入 `X-Forwarded-Proto: https` 时自动加 `Secure`）。
